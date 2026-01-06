@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tic Tac Toe</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+  --bg:#0f172a;
+  --card:#1e293b;
+  --cell:#020617;
+  --text:#e5e7eb;
+  --accent:#38bdf8;
+  --win:#22c55e;
+}
+
+.light {
+  --bg:#f8fafc;
+  --card:#ffffff;
+  --cell:#e2e8f0;
+  --text:#0f172a;
+  --accent:#2563eb;
+  --win:#16a34a;
+}
+
+* {
+  box-sizing: border-box;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  background: var(--bg);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--text);
+}
+
+.container {
+  width: 340px;
+  background: var(--card);
+  padding: 20px;
+  border-radius: 18px;
+  text-align: center;
+  box-shadow: 0 20px 40px rgba(0,0,0,.4);
+}
+
+h1 {
+  margin-bottom: 10px;
+  color: var(--accent);
+}
+
+.mode {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mode button {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: var(--cell);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mode button.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.status {
+  margin-bottom: 12px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, 90px);
+  grid-template-rows: repeat(3, 90px);
+  gap: 8px;
+  justify-content: center;
+}
+
+.cell {
+  background: var(--cell);
+  border-radius: 12px;
+  font-size: 2.5rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.cell:hover {
+  transform: scale(1.05);
+  background: rgba(56,189,248,.15);
+}
+
+.cell.win {
+  background: var(--win);
+  color: #fff;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.buttons button {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+  <h1>Tic Tac Toe</h1>
+
+  <div class="mode">
+    <button id="pvp" class="active" onclick="setMode('PVP')">Player vs Player</button>
+    <button id="ai" onclick="setMode('AI')">Player vs AI</button>
+  </div>
+
+  <div class="status" id="status">Player X turn</div>
+
+  <div class="board" id="board"></div>
+
+  <div class="buttons">
+    <button onclick="resetGame()">Restart</button>
+    <button onclick="toggleTheme()">Change Theme</button>
+  </div>
+</div>
+
+<script>
+const boardEl = document.getElementById("board");
+const statusText = document.getElementById("status");
+const pvpBtn = document.getElementById("pvp");
+const aiBtn = document.getElementById("ai");
+
+let board = Array(9).fill("");
+let currentPlayer = "X";
+let gameActive = true;
+let mode = "PVP";
+
+const HUMAN = "X";
+const AI = "O";
+
+const wins = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+// build board
+for (let i = 0; i < 9; i++) {
+  const cell = document.createElement("div");
+  cell.className = "cell";
+  cell.onclick = () => handleMove(i);
+  boardEl.appendChild(cell);
+}
+
+function handleMove(i) {
+  if (!gameActive || board[i]) return;
+
+  board[i] = currentPlayer;
+  boardEl.children[i].textContent = currentPlayer;
+
+  if (checkWinUI(board, currentPlayer)) return endGame(`${currentPlayer} wins`);
+  if (board.every(c => c)) return endGame("Draw");
+
+  if (mode === "AI" && currentPlayer === HUMAN) {
+    currentPlayer = AI;
+    statusText.textContent = "AI thinking...";
+    setTimeout(aiMove, 300);
+  } else {
+    currentPlayer = currentPlayer === "X" ? "O" : "X";
+    statusText.textContent = `Player ${currentPlayer} turn`;
+  }
+}
+
+function aiMove() {
+  const bestMove = minimax(board, AI).index;
+  board[bestMove] = AI;
+  boardEl.children[bestMove].textContent = AI;
+
+  if (checkWinUI(board, AI)) return endGame("AI wins");
+  if (board.every(c => c)) return endGame("Draw");
+
+  currentPlayer = HUMAN;
+  statusText.textContent = "Player X turn";
+}
+
+/* ---------- PURE LOGIC ---------- */
+function minimax(newBoard, player) {
+  const empty = newBoard
+    .map((v,i) => v === "" ? i : null)
+    .filter(v => v !== null);
+
+  if (checkWinPure(newBoard, HUMAN)) return { score: -10 };
+  if (checkWinPure(newBoard, AI)) return { score: 10 };
+  if (empty.length === 0) return { score: 0 };
+
+  let moves = [];
+
+  for (let i of empty) {
+    let move = { index: i };
+    newBoard[i] = player;
+
+    move.score = minimax(newBoard, player === AI ? HUMAN : AI).score;
+    newBoard[i] = "";
+
+    moves.push(move);
+  }
+
+  let bestMove;
+  if (player === AI) {
+    let bestScore = -Infinity;
+    moves.forEach((m,i)=>{
+      if (m.score > bestScore) {
+        bestScore = m.score;
+        bestMove = i;
+      }
+    });
+  } else {
+    let bestScore = Infinity;
+    moves.forEach((m,i)=>{
+      if (m.score < bestScore) {
+        bestScore = m.score;
+        bestMove = i;
+      }
+    });
+  }
+
+  return moves[bestMove];
+}
+
+function checkWinPure(b, p) {
+  return wins.some(w => w.every(i => b[i] === p));
+}
+
+/* ---------- UI LOGIC ---------- */
+function checkWinUI(b, p) {
+  return wins.some(w => {
+    if (w.every(i => b[i] === p)) {
+      w.forEach(i => boardEl.children[i].classList.add("win"));
+      return true;
+    }
+  });
+}
+
+function endGame(msg) {
+  gameActive = false;
+  statusText.textContent = msg;
+}
+
+function resetGame() {
+  board.fill("");
+  gameActive = true;
+  currentPlayer = "X";
+  statusText.textContent = "Player X turn";
+  [...boardEl.children].forEach(c=>{
+    c.textContent = "";
+    c.classList.remove("win");
+  });
+}
+
+function setMode(m) {
+  mode = m;
+  pvpBtn.classList.toggle("active", m === "PVP");
+  aiBtn.classList.toggle("active", m === "AI");
+  resetGame();
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("light");
+}
+</script>
+</body>
+</html>
